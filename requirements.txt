@@ -1,0 +1,10 @@
+# Python 3.10–3.12; khuyến nghị 3.12, cùng môi trường Lab 1.
+numpy>=1.24,<3
+pandas>=2.0,<3
+scipy>=1.10,<2
+scikit-learn==1.6.1
+matplotlib>=3.7,<4
+notebook>=7,<8
+nbformat>=5.9,<6
+nbclient>=0.9,<1
+ipykernel>=6,<7

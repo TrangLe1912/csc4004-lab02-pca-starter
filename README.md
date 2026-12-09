@@ -6,15 +6,15 @@
 
 > Có thể dùng ít chiều hơn mà vẫn giữ được bao nhiêu thông tin và khả năng dự đoán?
 
-Lab 1 giúp nhóm hiểu và kiểm tra dữ liệu học tập. Trong Lab 2, nhóm thử nén **6 đặc trưng số** thành các thành phần chính, rồi kiểm tra ảnh hưởng tới dự đoán `Exam_Score`. Sau đó chuyển cùng quy trình sang bài toán phân loại với **30 đặc trưng** của Breast Cancer. Hai bộ dữ liệu có mục tiêu và chỉ số đánh giá riêng.
+Lab 1 giúp nhóm hiểu và kiểm tra dữ liệu học tập. Trong Lab 2, nhóm khám phá PCA trên **6 đặc trưng số** của Student Performance; `Exam_Score` chỉ dùng để tô màu. Sau đó vận dụng sang **30 đặc trưng** Breast Cancer và dùng **Logistic Regression (hồi quy logit) đã học** để đo tác động của PCA tới phân loại.
 
 ## Mục tiêu
 
-1. Phân biệt chuẩn hóa, giảm chiều và dự đoán.
+1. Phân biệt chuẩn hóa, giảm chiều, trực quan hóa và phân loại.
 2. Fit scaler/PCA trên train, áp dụng lại cho validation/test mà không học từ chúng.
 3. Đọc phương sai giải thích, phương sai tích lũy và hệ số của các PC.
-4. So sánh Baseline, PCA-2, PCA-95 bằng validation trước khi mở test.
-5. Dùng số liệu để giải thích vì sao PCA có thể giúp hoặc làm giảm chất lượng dự đoán.
+4. Báo cáo mức giảm chiều và phương sai giữ lại trên Student Performance.
+5. So sánh cùng Logistic Regression trước/sau PCA trên Breast Cancer; chọn bằng validation trước khi đánh giá test.
 
 ## Bắt đầu
 
@@ -41,40 +41,39 @@ Nếu dùng `venv`, xem [hướng dẫn Windows và macOS/Linux](docs/SETUP.md).
 | A2 | Fit StandardScaler trên train | Kiểm tra trung bình/độ lệch chuẩn | 15 |
 | A3 | Fit PCA, tìm số PC giữ ≥95% phương sai | Bảng và biểu đồ phương sai | 20 |
 | A4 | Chiếu về PC1–PC2, đọc hệ số | Biểu đồ điểm và bảng hệ số | 25 |
-| A5 | So sánh ba cấu hình, chốt bằng validation rồi đánh giá test | Hai bảng kết quả hồi quy | 25 |
-| B1–B3 | Chuyển quy trình sang Breast Cancer, đọc lỗi bỏ sót | Biểu đồ, bảng, confusion matrix | 35 |
+| A5 | So sánh số chiều và phương sai Original/PCA-2/PCA-95 | Bảng tổng hợp và nhận xét | 15 |
+| B1–B3 | PCA và Logistic Regression trên Breast Cancer | Biểu đồ, bảng validation/test, confusion matrix | 45 |
 | C | So sánh hai case study và kết luận | 3 câu trả lời có số liệu | 15 |
 
-**Mã KNN và tính chỉ số đã được cung cấp** trong `src/lab_utils.py`. Không cần tìm k, không cần thử thêm thuật toán. Hoàn thiện các ô `TODO[...]`, thay `None` bằng mã của em và xóa dấu TODO khi xong. Mỗi nhiệm vụ có ô nhận xét riêng.
+**Mã Logistic Regression và tính chỉ số được cung cấp** trong `src/lab_utils.py`. Sinh viên tập trung vào chuẩn hóa, PCA và diễn giải. Hoàn thiện các ô `TODO[...]`, thay `None` bằng mã của em và xóa dấu TODO khi xong.
 
 ## Thiết kế thực nghiệm cố định
 
 | Thành phần | Student Performance | Breast Cancer |
 |---|---|---|
-| Đầu vào | 6 biến số ghi trong notebook | 30 đặc trưng số |
-| Target | `Exam_Score`, giá trị liên tục | `1 = ác tính`, `0 = lành tính` |
-| Bài toán | Hồi quy | Phân loại |
-| Mô hình cung cấp | KNN Regressor, k=7 | KNN Classifier, k=7 |
-| Chia dữ liệu | Khoảng 60/20/20, seed=42 | Khoảng 60/20/20, seed=42, stratify nhãn |
-| Cấu hình | StandardScaler → KNN; thêm PCA-2 hoặc PCA-95 | Cùng ba cấu hình |
-| Chọn bằng validation | MAE thấp nhất | Recall lớp ác tính cao nhất, rồi F1 cao nhất |
-| Báo cáo | MAE, R² | Accuracy, F1 ác tính, recall ác tính, confusion matrix |
+| Đầu vào PCA | 6 biến số ghi trong notebook | 30 đặc trưng số |
+| Vai trò điểm/nhãn | `Exam_Score` liên tục, chỉ tô màu | `1 = ác tính`, `0 = lành tính`; tô màu và huấn luyện phân loại |
+| Trọng tâm | Khám phá PCA, phương sai, hệ số, mức giảm chiều | PCA và tác động đến Logistic Regression |
+| Chia dữ liệu | Khoảng 60/20/20, seed=42; luyện fit/transform | Khoảng 60/20/20, seed=42, stratify nhãn |
+| So sánh | Original, PCA-2, PCA-95 trên PCA fit ở train | StandardScaler → Logistic Regression, thêm PCA-2 hoặc PCA-95 |
+| Chọn cấu hình dự đoán | Không có | Recall ác tính validation cao nhất, rồi F1 cao nhất |
+| Báo cáo | Phương sai giữ lại, số PC, mức giảm chiều, biểu đồ | Phương sai, số PC, Accuracy, F1/recall ác tính, confusion matrix |
 
-Nếu hòa hoàn toàn, ưu tiên cấu hình xuất hiện trước: Baseline → PCA-2 → PCA-95. Không so MAE của bộ dữ liệu này với F1 của bộ kia.
+`Exam_Score` là biến liên tục nên không dùng Logistic Regression để dự đoán trực tiếp; không tự đổi điểm thành nhãn đạt/trượt. Phần A không huấn luyện mô hình dự đoán.
 
-1. Chia tập **trước khi** fit scaler/PCA. Các biểu đồ khám phá PCA chỉ dùng **train**; nhãn chỉ dùng tô màu sau phép chiếu.
-2. Dùng **train** để fit cả ba pipeline và **validation** để so sánh/chọn cấu hình.
-3. Ghi cấu hình đã chọn và lý do. Sau đó fit mới **Baseline + cấu hình đã chọn** trên **train+validation**; đánh giá test ở bước cuối. Nếu chọn Baseline, hai dòng test sẽ trùng là bình thường.
-4. PCA-95 có thể giữ số PC khác sau khi fit lại train+validation. Báo cáo số chiều của đúng giai đoạn; không xem đó là lỗi.
-5. Khi đã xem test, không quay lại đổi k, số PC, luật chọn hoặc seed để cải thiện điểm test.
+Với Breast Cancer, giữ cố định **L2, C=1, solver=lbfgs, max_iter=3000, class_weight=None, ngưỡng phân loại 0.5**. Ba cấu hình chỉ khác bước PCA. Nếu hòa hoàn toàn, ưu tiên Baseline → PCA-2 → PCA-95. Đây là luật cho thực nghiệm lớp học, không phải tiêu chuẩn chẩn đoán.
 
-**PCA-95 là 95% phương sai, không phải 95% accuracy.** Một PC thường là tổ hợp của nhiều biến gốc. Hệ số đổi dấu đồng thời không làm thay đổi trục PCA; dấu không nói lên tác động nhân quả.
+1. Chia tập **trước khi** fit scaler/PCA. Các biểu đồ khám phá PCA chỉ dùng **train**; điểm/nhãn chỉ dùng tô màu sau phép chiếu. Nhãn không đi vào scaler/PCA.
+2. Phần A: fit PCA trên train để phân tích phương sai và mức giảm chiều; dùng cùng scaler transform các tập còn lại, không chọn cấu hình theo điểm thi.
+3. Phần B: fit cả ba pipeline bằng train, so sánh/chọn bằng validation. Ghi lựa chọn và lý do trước khi mở test.
+4. Fit mới **Baseline + cấu hình đã chọn** trên train+validation rồi đánh giá test. Nếu chọn Baseline, hai dòng test trùng là bình thường. PCA-95 có thể giữ số PC khác sau khi fit lại; báo số chiều đúng giai đoạn.
+5. Sau khi xem test, không đổi số PC, tham số mô hình, ngưỡng, luật chọn hay seed để cải thiện điểm test.
 
-Nếu PCA giữ toàn bộ chiều, khoảng cách Euclidean được bảo toàn về mặt toán học. Kết quả KNN vẫn có thể chênh rất nhỏ khi nhiều mẫu hòa khoảng cách ở ranh giới k láng giềng và phép tính dấu phẩy động làm đổi mẫu được chọn. Không diễn giải chênh lệch rất nhỏ đó thành lợi ích đáng kể của giảm chiều.
+**PCA-95 là giữ ít nhất 95% phương sai, không phải đạt 95% accuracy.** Phương sai lớn không đảm bảo chứa thông tin phân biệt lớp. PC là tổ hợp của các biến; không diễn giải hệ số thành quan hệ nhân quả. Nếu PCA-95 giữ cả 6 PC ở phần A, kết luận đúng là chưa giảm được chiều ở ngưỡng đó.
 
 ## Nộp bài
 
-Điền họ tên, MSSV, lớp ở đầu notebook. Chạy **Restart Kernel → Run All**, lưu notebook có output và đủ nhận xét; giữ nguyên tên file. Notebook tự xuất các bảng CSV vào `outputs/` sau khi hoàn thiện A5/B3.
+Điền họ tên, MSSV, lớp ở đầu notebook. Chạy **Restart Kernel → Run All**, lưu notebook có output và đủ nhận xét; giữ nguyên tên file. Notebook tự xuất các bảng CSV vào `outputs/` sau khi hoàn thiện A5/B3: **6 CSV và 1 JSON** (danh sách ở cuối notebook).
 
 Kiểm tra trước khi push:
 

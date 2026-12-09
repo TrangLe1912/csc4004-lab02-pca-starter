@@ -11,14 +11,15 @@ from run_notebook import execute_notebook, ROOT
 
 # Chạy trong chính kernel sau các cell bài làm, để kiểm tra các đối tượng thật.
 VERIFY_CODE = r'''
-from sklearn.base import clone
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import confusion_matrix
 from src.lab_utils import CONFIGS, metric_values, model_dimensions
 
 assert list(X_sp.columns) == FEATURES and 'Exam_Score' not in X_sp.columns
 pd.testing.assert_series_equal(y_sp, df_sp['Exam_Score'])
 assert X_bc.shape == (569, 30)
 assert y_bc.value_counts().to_dict() == {0: 357, 1: 212}
-assert configs_sp == CONFIGS and configs_bc == CONFIGS
+assert configs_bc == CONFIGS
 
 for X, y, parts, classification in [(X_sp, y_sp, sp_parts, False), (X_bc, y_bc, bc_parts, True)]:
     expected = split_data(X, y, classification=classification)
@@ -43,47 +44,72 @@ for parts, scaler, Z, pca, keep2, n95, coords in [
     expected_pca = PCA(svd_solver='full').fit(Z)
     np.testing.assert_allclose(pca.explained_variance_ratio_, expected_pca.explained_variance_ratio_)
     np.testing.assert_allclose(pca.mean_, Z.mean(axis=0), atol=1e-12)
+    # Đảo dấu toàn trục là hợp lệ; hệ số và tọa độ phải nhất quán với PCA đã fit.
+    np.testing.assert_allclose(abs(pca.components_), abs(expected_pca.components_), atol=1e-9)
     np.testing.assert_allclose(keep2, pca.explained_variance_ratio_[:2].sum())
     assert n95 == int(np.searchsorted(np.cumsum(pca.explained_variance_ratio_), .95) + 1)
     np.testing.assert_allclose(coords, pca.transform(Z)[:, :2])
 np.testing.assert_allclose(Z_val_sp, scaler_sp.transform(sp_parts['X_val']))
+np.testing.assert_allclose(Z_test_sp, scaler_sp.transform(sp_parts['X_test']))
 np.testing.assert_allclose(weights_sp.to_numpy(), pca_sp.components_[:2].T)
 assert list(weights_sp.index) == FEATURES
-
-for prefix, parts, table, models, selected, final_table, finals, predictions, task in [
-    ('student_performance', sp_parts, sp_val, sp_models, selected_sp, sp_test, sp_final_models, sp_predictions, 'regression'),
-    ('breast_cancer', bc_parts, bc_val, bc_models, selected_bc, bc_test, bc_final_models, bc_predictions, 'classification'),
+assert list(weights_sp.columns) == ['PC1', 'PC2']
+expected_summary = pd.DataFrame({
+    'Config': ['Original', 'PCA-2', 'PCA-95'],
+    'n_components': [len(FEATURES), 2, sp_n95],
+    'retained_variance': [1., sp_keep2, np.cumsum(pca_sp.explained_variance_ratio_)[sp_n95 - 1]],
+})
+expected_summary['dimension_reduction'] = 1 - expected_summary['n_components'] / len(FEATURES)
+pd.testing.assert_frame_equal(sp_summary, expected_summary, check_dtype=False)
+for filename, data in [
+    ('student_performance_summary.csv', sp_summary),
+    ('student_performance_variance.csv', variance_table(pca_sp)),
+    ('student_performance_components.csv', weights_sp.rename_axis('feature').reset_index()),
 ]:
-    assert list(table['Config']) == list(CONFIGS)
-    assert selected == choose_config(table, task), 'Chọn cấu hình phải căn cứ validation'
-    for _, row in table.iterrows():
-        model = models[row['Config']]
-        np.testing.assert_allclose(model.named_steps['scale'].mean_, parts['X_train'].mean(axis=0))
-        assert int(model.named_steps['scale'].n_samples_seen_) == len(parts['X_train'])
-        expected_pca = CONFIGS[row['Config']]
-        assert ('pca' in model.named_steps) == (expected_pca is not None)
-        if expected_pca is not None:
-            assert model.named_steps['pca'].n_components == expected_pca
-        assert row['n_components'] == model_dimensions(model)
-        for metric, value in metric_values(parts['y_val'], model.predict(parts['X_val']), task).items():
-            np.testing.assert_allclose(row[metric], value)
-    assert list(final_table['Role']) == ['Baseline', 'Selected']
-    assert list(final_table['Config']) == ['Baseline', selected]
-    X_dev = pd.concat([parts['X_train'], parts['X_val']])
-    for _, row in final_table.iterrows():
-        role = row['Role']
-        final = finals[role]
-        assert int(final.named_steps['scale'].n_samples_seen_) == len(X_dev)
-        np.testing.assert_allclose(final.named_steps['scale'].mean_, X_dev.mean(axis=0))
-        np.testing.assert_allclose(predictions[role], final.predict(parts['X_test']))
-        for metric, value in metric_values(parts['y_test'], predictions[role], task).items():
-            np.testing.assert_allclose(row[metric], value)
-    for stage, data in [('validation', table), ('test', final_table)]:
-        saved = pd.read_csv(OUTPUT / f'{prefix}_{stage}.csv')
-        pd.testing.assert_frame_equal(saved, data, check_dtype=False)
-    assert (OUTPUT / f'{prefix}_variance.csv').exists()
-assert bc_cm.shape == (2, 2) and bc_cm.sum() == len(bc_parts['y_test'])
-print('PASS: chia tập, scaler/PCA, validation, final test và bảng CSV.')
+    pd.testing.assert_frame_equal(pd.read_csv(OUTPUT / filename), data, check_dtype=False)
+
+assert list(bc_val['Config']) == list(CONFIGS)
+assert selected_bc == choose_config(bc_val), 'Phải chọn bằng validation'
+for _, row in bc_val.iterrows():
+    model = bc_models[row['Config']]
+    np.testing.assert_allclose(model.named_steps['scale'].mean_, bc_parts['X_train'].mean(axis=0))
+    assert int(model.named_steps['scale'].n_samples_seen_) == len(bc_parts['X_train'])
+    classifier = model.named_steps['model']
+    assert isinstance(classifier, LogisticRegression), 'Dùng Logistic Regression đã học'
+    params = classifier.get_params()
+    assert params['C'] == 1.0 and params['penalty'] == 'l2'
+    assert params['solver'] == 'lbfgs' and params['max_iter'] == 3000
+    assert params['class_weight'] is None and params['random_state'] == SEED
+    setting = CONFIGS[row['Config']]
+    assert ('pca' in model.named_steps) == (setting is not None)
+    if setting is not None:
+        assert model.named_steps['pca'].n_components == setting
+        assert model.named_steps['pca'].n_samples_ == len(bc_parts['X_train'])
+    assert row['n_components'] == model_dimensions(model)
+    for metric, value in metric_values(bc_parts['y_val'], model.predict(bc_parts['X_val'])).items():
+        np.testing.assert_allclose(row[metric], value)
+assert list(bc_test['Role']) == ['Baseline', 'Selected']
+assert list(bc_test['Config']) == ['Baseline', selected_bc]
+X_dev = pd.concat([bc_parts['X_train'], bc_parts['X_val']])
+for _, row in bc_test.iterrows():
+    role = row['Role']
+    final = bc_final_models[role]
+    assert isinstance(final.named_steps['model'], LogisticRegression)
+    assert int(final.named_steps['scale'].n_samples_seen_) == len(X_dev)
+    np.testing.assert_allclose(final.named_steps['scale'].mean_, X_dev.mean(axis=0))
+    np.testing.assert_array_equal(bc_predictions[role], final.predict(bc_parts['X_test']))
+    assert row['n_components'] == model_dimensions(final)
+    for metric, value in metric_values(bc_parts['y_test'], bc_predictions[role]).items():
+        np.testing.assert_allclose(row[metric], value)
+for filename, data in [
+    ('breast_cancer_validation.csv', bc_val), ('breast_cancer_test.csv', bc_test),
+    ('breast_cancer_variance.csv', variance_table(pca_bc)),
+]:
+    pd.testing.assert_frame_equal(pd.read_csv(OUTPUT / filename), data, check_dtype=False)
+selection = json.loads((OUTPUT / 'selection_bc.json').read_text(encoding='utf-8'))
+assert selection == {'selected': selected_bc, 'rule': 'maximum validation recall, then F1', 'seed': SEED}
+np.testing.assert_array_equal(bc_cm, confusion_matrix(bc_parts['y_test'], bc_predictions['Selected'], labels=[0, 1]))
+print('PASS: PCA, mức giảm chiều, Logistic Regression, validation/test, 6 CSV và 1 JSON.')
 '''
 
 
@@ -97,7 +123,7 @@ def main():
     missing = []
     by_id = {cell.get("id"): cell for cell in nb.cells}
     required_ids = {"identity", "reflect-a1", "reflect-a2", "reflect-a3", "reflect-a4",
-                    "reflect-a5-selection", "reflect-a5-test", "reflect-b1", "reflect-b2",
+                    "reflect-a5", "reflect-b1", "reflect-b2",
                     "reflect-b3-selection", "reflect-b3-test", "reflect-c"}
     missing.extend(sorted(required_ids - set(by_id)))
     identity = by_id.get("identity", {}).get("source", "")

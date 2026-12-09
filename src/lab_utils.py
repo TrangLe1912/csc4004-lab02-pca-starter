@@ -1,7 +1,7 @@
 """Mã được cung cấp sẵn; sinh viên hoàn thiện PCA trong notebook.
 
-Không đọc tập test trong bước chọn cấu hình. PCA và scaler luôn ở trong
-Pipeline để được fit lại đúng tập huấn luyện tại mỗi giai đoạn.
+Student Performance chỉ dùng để khám phá PCA. Với Breast Cancer, scaler,
+PCA và Logistic Regression nằm trong Pipeline và chỉ fit trên tập được phép.
 """
 from pathlib import Path
 
@@ -11,11 +11,10 @@ from sklearn.base import clone
 from sklearn.datasets import load_breast_cancer
 from sklearn.decomposition import PCA
 from sklearn.metrics import (
-    accuracy_score, confusion_matrix, f1_score, mean_absolute_error,
-    r2_score, recall_score,
+    accuracy_score, confusion_matrix, f1_score, recall_score,
 )
 from sklearn.model_selection import train_test_split
-from sklearn.neighbors import KNeighborsClassifier, KNeighborsRegressor
+from sklearn.linear_model import LogisticRegression
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 
@@ -65,64 +64,55 @@ def split_data(X, y, classification=False):
             "y_train": y_train, "y_val": y_val, "y_test": y_test}
 
 
-def make_model(task, n_components=None):
-    """KNN được cố định k=7, Euclidean, uniform. Không tìm siêu tham số."""
-    if task not in {"regression", "classification"}:
-        raise ValueError("task phải là regression hoặc classification")
-    model_class = KNeighborsRegressor if task == "regression" else KNeighborsClassifier
+def make_model(n_components=None):
+    """Phân loại Breast Cancer bằng Logistic Regression đã học.
+
+    Giữ cố định L2, C=1, lbfgs, max_iter=3000, ngưỡng predict=0.5.
+    Ba cấu hình chỉ khác bước PCA; không tìm siêu tham số trong lab này.
+    """
     steps = [("scale", StandardScaler())]
     if n_components is not None:
         steps.append(("pca", PCA(n_components=n_components, svd_solver="full")))
-    steps.append(("model", model_class(
-        n_neighbors=7, weights="uniform", metric="euclidean", algorithm="brute", n_jobs=1,
+    steps.append(("model", LogisticRegression(
+        C=1.0, penalty="l2", solver="lbfgs", max_iter=3000,
+        class_weight=None, random_state=SEED,
     )))
     return Pipeline(steps)
 
 
-def metric_values(y_true, y_pred, task):
-    if task == "regression":
-        return {"MAE": mean_absolute_error(y_true, y_pred),
-                "R2": r2_score(y_true, y_pred)}
-    if task == "classification":
-        return {"Accuracy": accuracy_score(y_true, y_pred),
-                "F1_malignant": f1_score(y_true, y_pred, pos_label=1, zero_division=0),
-                "Recall_malignant": recall_score(y_true, y_pred, pos_label=1, zero_division=0)}
-    raise ValueError("task không hợp lệ")
+def metric_values(y_true, y_pred):
+    return {"Accuracy": accuracy_score(y_true, y_pred),
+            "F1_malignant": f1_score(y_true, y_pred, pos_label=1, zero_division=0),
+            "Recall_malignant": recall_score(y_true, y_pred, pos_label=1, zero_division=0)}
 
 
 def model_dimensions(model):
     return int(model.named_steps["pca"].n_components_) if "pca" in model.named_steps else int(model.n_features_in_)
 
 
-def compare_candidates(X_train, y_train, X_val, y_val, task, configs):
+def compare_candidates(X_train, y_train, X_val, y_val, configs):
     """Chỉ nhận train và validation; không có tham số test."""
     rows, models = [], {}
     for name, n_components in configs.items():
-        model = make_model(task, n_components).fit(X_train, y_train)
+        model = make_model(n_components).fit(X_train, y_train)
         pred = model.predict(X_val)
         rows.append({"Config": name, "n_components": model_dimensions(model),
-                     **metric_values(y_val, pred, task)})
+                     **metric_values(y_val, pred)})
         models[name] = model
     return pd.DataFrame(rows), models
 
 
-def choose_config(table, task):
-    """Luật công bố trước: MAE thấp; hoặc recall cao rồi F1 cao.
+def choose_config(table):
+    """Recall ác tính cao nhất, rồi F1; nếu hòa giữ cấu hình đứng trước.
 
-    Nếu vẫn hòa, giữ cấu hình đứng trước (Baseline, PCA-2, PCA-95).
     Đây là luật cho thực nghiệm lớp học, không phải quy tắc triển khai y khoa.
     """
-    if task == "regression":
-        ordered = table.sort_values("MAE", ascending=True, kind="stable")
-    elif task == "classification":
-        ordered = table.sort_values(["Recall_malignant", "F1_malignant"],
-                                    ascending=[False, False], kind="stable")
-    else:
-        raise ValueError("task không hợp lệ")
+    ordered = table.sort_values(["Recall_malignant", "F1_malignant"],
+                                ascending=[False, False], kind="stable")
     return str(ordered.iloc[0]["Config"])
 
 
-def evaluate_final(parts, models, selected_name, task):
+def evaluate_final(parts, models, selected_name):
     """Sau khi chốt cấu hình: clone, fit train+val, đánh giá test.
 
     So sánh Baseline và cấu hình đã chọn (có thể chính là Baseline).
@@ -138,7 +128,7 @@ def evaluate_final(parts, models, selected_name, task):
         pred = model.predict(parts["X_test"])
         rows.append({"Role": role, "Config": name,
                      "n_components": model_dimensions(model),
-                     **metric_values(parts["y_test"], pred, task)})
+                     **metric_values(parts["y_test"], pred)})
         fitted[role], predictions[role] = model, pred
     return pd.DataFrame(rows), fitted, predictions
 

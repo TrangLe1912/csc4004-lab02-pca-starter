@@ -17,7 +17,7 @@
 | Previous_Scores | Đầu vào | Điểm trước đó |
 | Tutoring_Sessions | Đầu vào | Số buổi học bổ trợ |
 | Physical_Activity | Đầu vào | Thời lượng hoạt động thể chất mỗi tuần |
-| Exam_Score | Target hồi quy | Điểm thi cần dự đoán |
+| Exam_Score | Chỉ dùng tô màu | Điểm thi; không đưa vào PCA hoặc huấn luyện mô hình ở phần A |
 
 Đây là lựa chọn 6 biến cho bài thực nghiệm, không tuyên bố đây là toàn bộ đầu vào đã dùng ở mọi lab của học phần.
 
@@ -26,7 +26,7 @@
 - Dùng `sklearn.datasets.load_breast_cancer(as_frame=True)`: dữ liệu đi kèm gói scikit-learn, không tải mạng lúc chạy bài.
 - 569 mẫu, 30 đặc trưng số. [Nguồn UCI và thông tin tác giả](https://doi.org/10.24432/C5DW2B).
 - Mã hóa gốc sklearn: `0 = malignant`, `1 = benign`. Hàm hỗ trợ đổi thành **`1 = ác tính`, `0 = lành tính`**; có 212 mẫu ác tính và 357 mẫu lành tính.
-- Bài thực hành dùng để học phương pháp; kết quả trên phép chia nhỏ này không chứng minh hiệu quả chẩn đoán ngoài thực tế.
+- Nhãn dùng để tô màu và huấn luyện Logistic Regression ở phần B; không đưa vào scaler/PCA. Bài thực hành dùng để học phương pháp; kết quả trên phép chia nhỏ này không chứng minh hiệu quả chẩn đoán ngoài thực tế.
 
 ## Tài liệu kỹ thuật
 
